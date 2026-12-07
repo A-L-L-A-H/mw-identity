@@ -466,6 +466,17 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION fn_list_all_tenants()
+RETURNS TABLE(id UUID, slug TEXT, name TEXT, status TEXT, settings JSONB, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ)
+LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  RETURN QUERY
+  SELECT t.id, t.slug, t.name, t.status, t.settings, t.created_at, t.updated_at
+  FROM tenants t
+  ORDER BY t.created_at DESC;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION fn_check_membership(p_user_id UUID, p_tenant_id UUID)
 RETURNS TABLE(role membership_role) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN

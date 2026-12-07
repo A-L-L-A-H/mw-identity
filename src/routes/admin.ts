@@ -106,7 +106,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
   app.get('/v1/admin/tenants', async (request) => {
     const ctx = await authenticate(pool, request, config.issuer, config.audience);
     if (ctx.platformAdmin) {
-      const res = await pool.query(`SELECT id, slug, name, status, settings, created_at, updated_at FROM tenants ORDER BY created_at DESC`);
+      const res = await pool.query(`SELECT id, slug, name, status, settings, created_at, updated_at FROM fn_list_all_tenants() ORDER BY created_at DESC`);
       return { tenants: res.rows };
     }
     const res = await pool.query(`SELECT * FROM fn_list_user_tenants($1)`, [ctx.userId]);

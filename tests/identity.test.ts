@@ -116,6 +116,52 @@ describe('schema and RLS', () => {
   }, 60_000);
 });
 
+describe('production role (RLS enforced)', () => {
+  test('platform-admin tenant listing works for mw_identity_app, while direct reads stay isolated', async () => {
+    const pool = new PGlitePool(new PGlite());
+    const schema = await Bun.file(new URL('../src/db/schema.sql', import.meta.url)).text();
+    await pool.exec(schema);
+    // Simulate the production connection role, which is subject to RLS.
+    await pool.exec('SET ROLE mw_identity_app');
+
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://unused',
+      ISSUER,
+      AUDIENCE,
+      BOOTSTRAP_ADMIN_TOKEN: BOOTSTRAP_TOKEN,
+      ACCESS_TOKEN_TTL: '900',
+      REFRESH_TOKEN_TTL: '2592000',
+      KEY_ROTATION_DAYS: '30',
+    } as NodeJS.ProcessEnv);
+    const built = await buildApp({ config, pool, skipMigrations: true });
+    await built.app.ready();
+
+    const boot = await built.app.inject({
+      method: 'POST',
+      url: '/v1/bootstrap',
+      headers: { 'x-bootstrap-token': BOOTSTRAP_TOKEN },
+      payload: { email: 'owner@example.com', password: 'correct-horse-battery', tenant_slug: 'acme', tenant_name: 'Acme' },
+    });
+    expect(boot.statusCode).toBe(200);
+
+    const list = await built.app.inject({
+      method: 'GET',
+      url: '/v1/admin/tenants',
+      headers: { authorization: `Bearer ${boot.json().access_token}` },
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().tenants).toHaveLength(1);
+    expect(list.json().tenants[0].slug).toBe('acme');
+
+    // Without app.tenant_id the RLS policy hides every tenant row.
+    const direct = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM tenants');
+    expect(direct.rows[0]!.n).toBe(0);
+
+    await built.close();
+  }, 60_000);
+});
+
 describe('JWKS and bootstrap', () => {
   test('JWKS exposes only the RS256 public key', async () => {
     const h = await harness();
