@@ -1,0 +1,81 @@
+name: mw-identity
+
+networks:
+  identity-net:
+    driver: bridge
+
+volumes:
+  identity-db:
+  identity-redis:
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: mw_identity_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - identity-db:/var/lib/postgresql/data
+    expose:
+      - '5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mw_identity_owner -d identity']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - identity-net
+
+  redis:
+    image: redis:8.6.5-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - identity-redis:/data
+    expose:
+      - '6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - identity-net
+
+  identity-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - '4300'
+    environment:
+      NODE_ENV: production
+      PORT: 4300
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://mw_identity_app:${POSTGRES_APP_PASSWORD}@postgres:5432/identity
+      MIGRATION_DATABASE_URL: postgres://mw_identity_owner:${POSTGRES_PASSWORD}@postgres:5432/identity
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
+      REDIS_URL: redis://redis:6379
+      ISSUER: ${ISSUER:-http://localhost:4300}
+      AUDIENCE: ${AUDIENCE:-mw-identity}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-900}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-2592000}
+      KEY_ROTATION_DAYS: ${KEY_ROTATION_DAYS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      BOOTSTRAP_ADMIN_TOKEN: ${BOOTSTRAP_ADMIN_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "fetch('http://127.0.0.1:4300/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - identity-net
