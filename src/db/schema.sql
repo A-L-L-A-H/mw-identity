@@ -602,6 +602,17 @@ BEGIN
 END;
 $$;
 
+-- Consumers need the platform-admin flag on every token they verify, so the
+-- privilege is carried by the token itself instead of a separate lookup.
+CREATE OR REPLACE FUNCTION fn_lookup_user_platform_admin(p_user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT COALESCE(
+    (SELECT u.is_platform_admin FROM users u WHERE u.id = p_user_id AND u.status = 'active'),
+    false
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION fn_introspect_api_key(p_key_hash TEXT)
 RETURNS TABLE(
   key_id UUID, tenant_id UUID, tenant_slug TEXT, tenant_name TEXT,

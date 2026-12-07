@@ -391,6 +391,16 @@ describe('OAuth2 / OIDC with PKCE', () => {
     expect(header.alg).toBe('RS256');
     expect(header.kid).toBe(h.key.kid);
 
+    // Token contract consumed by CALO and MoonWitness: a human session carries the
+    // tenant, the membership role and the platform-admin flag, and is never marked
+    // as machine-to-machine.
+    const claims = JSON.parse(Buffer.from(tokens.access_token.split('.')[1]!, 'base64url').toString());
+    expect(claims.tid).toBe(boot.tenant_id);
+    expect(claims.role).toBe('owner');
+    expect(claims.padmin).toBe(true);
+    expect(claims.m2m).toBeUndefined();
+    expect(claims.typ).toBe('access');
+
     const userinfo = await h.app.inject({
       method: 'GET',
       url: '/oauth2/userinfo',
@@ -439,6 +449,41 @@ describe('OAuth2 / OIDC with PKCE', () => {
       },
     });
     expect(reuse.statusCode).toBe(400);
+
+    // Machine-to-machine client_credentials token must carry m2m=true, no padmin, role=service
+    const m2mClient = await h.app.inject({
+      method: 'POST',
+      url: '/v1/admin/clients',
+      headers: h.auth(boot.access_token),
+      payload: {
+        name: 'M2M Service',
+        redirect_uris: [],
+        scopes: ['admin'],
+        grant_types: ['client_credentials'],
+        token_endpoint_auth_method: 'client_secret_post',
+      },
+    });
+    expect(m2mClient.statusCode).toBe(200);
+    const m2m = m2mClient.json() as { client_id: string; client_secret: string };
+
+    const m2mToken = await h.app.inject({
+      method: 'POST',
+      url: '/oauth2/token',
+      payload: {
+        grant_type: 'client_credentials',
+        client_id: m2m.client_id,
+        client_secret: m2m.client_secret,
+        scope: 'admin',
+      },
+    });
+    expect(m2mToken.statusCode).toBe(200);
+    const m2mAccess = m2mToken.json().access_token as string;
+    const m2mClaims = JSON.parse(Buffer.from(m2mAccess.split('.')[1]!, 'base64url').toString());
+    expect(m2mClaims.m2m).toBe(true);
+    expect(m2mClaims.role).toBe('service');
+    expect(m2mClaims.padmin).toBeUndefined();
+    expect(m2mClaims.typ).toBe('access');
+    expect(m2mClaims.scope).toContain('admin');
 
     await h.close();
   }, 90_000);

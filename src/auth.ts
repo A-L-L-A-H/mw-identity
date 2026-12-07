@@ -14,6 +14,11 @@ export interface TokenClaims extends JWTPayload {
   typ?: 'access' | 'id' | 'session';
   client_id?: string;
   padmin?: boolean;
+  /**
+   * True for machine-to-machine credentials (client_credentials grant). Consumers
+   * must not treat such a token as a human session.
+   */
+  m2m?: boolean;
 }
 
 export interface VerifyOptions {

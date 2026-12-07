@@ -75,7 +75,8 @@ const RevokeBody = Type.Object({
 
 const ClientCreateBody = Type.Object({
   name: Type.String({ minLength: 1 }),
-  redirect_uris: Type.Array(Type.String(), { minItems: 1 }),
+  // client_credentials clients have no browser redirect.
+  redirect_uris: Type.Array(Type.String()),
   scopes: Type.Optional(Type.Array(Type.String())),
   grant_types: Type.Optional(Type.Array(Type.String())),
   token_endpoint_auth_method: Type.Optional(Type.String()),
@@ -378,6 +379,11 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: OAuthDeps): void
       const scope = authCode.scopes.join(' ');
       const memberRole = roleRes.rows[0]?.role ?? 'member';
 
+      const padminRes = await pool.query<{ is_platform_admin: boolean }>(
+        `SELECT fn_lookup_user_platform_admin($1) AS is_platform_admin`,
+        [authCode.user_id],
+      );
+      const padmin = padminRes.rows[0]?.is_platform_admin ?? false;
       const accessToken = await signJwt(
         {
           sub: authCode.user_id,
@@ -387,6 +393,7 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: OAuthDeps): void
           scope,
           typ: 'access',
           client_id: client.client_id,
+          padmin,
         },
         getKey(),
         config.issuer,
@@ -459,6 +466,11 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: OAuthDeps): void
       const profile = await pool.query<{ email: string }>(`SELECT email FROM fn_lookup_user_profile($1)`, [old.user_id]);
       const roleRes = await pool.query<{ role: string }>(`SELECT role FROM fn_check_membership($1, $2)`, [old.user_id, old.tenant_id]);
       const scope = old.scopes.join(' ');
+      const padminRes = await pool.query<{ is_platform_admin: boolean }>(
+        `SELECT fn_lookup_user_platform_admin($1) AS is_platform_admin`,
+        [old.user_id],
+      );
+      const padmin = padminRes.rows[0]?.is_platform_admin ?? false;
       const accessToken = await signJwt(
         {
           sub: old.user_id,
@@ -468,6 +480,7 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: OAuthDeps): void
           scope,
           typ: 'access',
           client_id: client.client_id,
+          padmin,
         },
         getKey(),
         config.issuer,
@@ -527,6 +540,7 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: OAuthDeps): void
           scope: scopes.join(' '),
           typ: 'access',
           client_id: client.client_id,
+          m2m: true,
         },
         getKey(),
         config.issuer,
