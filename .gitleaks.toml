@@ -6,28 +6,48 @@ useDefault = true
 
 [[allowlists]]
 description = "Non-secret file types and generated output"
-regexTarget = "path"
 paths = [
   '''(?i)\.(png|jpg|jpeg|gif|bmp|ico|svg|woff|woff2|ttf|eot)$''',
   '''(?i)^(vendor|node_modules|target|dist|build)/''',
   '''\.(lock|sum)$''',
 ]
 
-[[rules]]
-id = "aws-access-key"
-description = "AWS Access Key"
-regex = '''(A3T|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}'''
-tags = ["key", "AWS"]
-entropy = 4.5
+# Reviewed non-secret values: test fixtures, CI placeholders, and documentation
+# examples. Real credential findings are not allowlisted.
+[[allowlists]]
+description = "Reviewed synthetic fixture and placeholder values"
+stopwords = [
+  "synthetic-",
+  "legacy-unclassified-witness",
+  "duplicate-vote-0001",
+  "reject-decision-0001",
+  "synthetic-resurrection-revoke-001",
+  "test-jwt-secret-that-is-long-enough-32",
+  "ci-dummy-secret-placeholder-value",
+  "ci-smoke-secret-placeholder-value",
+  "mw_admin_super_secret_token_987654321",
+  "sk_live_ultra_sensitive_9988776655",
+  "sk-proj-1234567890abcd",
+  "ghp_1234567890abcdef",
+  "gho_abcdef1234567890",
+  "glpat-1234567890abcdef",
+  "xoxb-1234567890-abcdef",
+  "sk_live_1234567890abcdef",
+  "cap_live_1234567890abcdef",
+  "calo_live_sk_12345678",
+  "tok_123456789",
+  "tok_secret_abcdef123",
+  "calo-guest-",
+  "avatar_calo_guest_key_v1",
+  "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c3ItMSJ9.c2lnbmF0dXJlMTIzNDU",
+]
 
-[[rules]]
-id = "generic-api-key"
-description = "Generic API Key"
-regex = '''(?i)(api[_-]?key|apikey).{0,20}['"\s]{0,5}[a-zA-Z0-9]{20,}'''
-tags = ["key", "API"]
-
-[[rules]]
-id = "generic-secret"
-description = "Generic Secret"
-regex = '''(?i)(secret|password|passwd|pwd).{0,20}['"\s]{0,5}[a-zA-Z0-9!@#$%^&*()_+-=]{8,}'''
-tags = ["secret"]
+# Documentation examples that interpolate an environment variable.
+[[allowlists]]
+description = "Documentation examples interpolating an environment variable"
+regexTarget = "line"
+regexes = [
+  '''(?i)Authorization: Bearer \$\{?[A-Z_]+\}?''',
+  '''^\s*BETTER_AUTH_SECRET:\s*ci-''',
+  '''^\s*process\.env\.[A-Z_]*KEY\s*=\s*['""]''',
+]
