@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "workspaces": ["packages/*"],
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "start": "bun src/server.ts",
     "dev": "bun --watch src/server.ts",
